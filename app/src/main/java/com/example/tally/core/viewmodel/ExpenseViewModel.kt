@@ -1,36 +1,98 @@
 package com.example.tally.core.viewmodel
 
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
-import com.example.tally.core.ui.ExpenseItem
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.tally.data.Category
+import com.example.tally.data.ExpenseItem
+import com.example.tally.data.ExpenseRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
-class ExpenseViewModel : ViewModel() {
+class ExpenseViewModel(private val repository: ExpenseRepository) : ViewModel() {
 
-    private val _expenses = mutableStateListOf<ExpenseItem>(
-        ExpenseItem("Jollibee Lunch", "Food", 180.0, "2025-07-14", Color(0xFFE53935)),
-        ExpenseItem("Jeepney Fare", "Transport", 36.0, "2025-07-14", Color(0xFFFB8C00)),
-        ExpenseItem("Electricity Bill", "Bills", 1420.0, "2025-07-13", Color(0xFF1E88E5)),
-    )
+    init {
+        viewModelScope.launch {
+            repository.initializeDefaultCategories()
+        }
+    }
 
-    val expenses: List<ExpenseItem> = _expenses
+    val expenses: StateFlow<List<ExpenseItem>> = repository.getAllExpenses()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val categories: StateFlow<List<Category>> = repository.getAllCategories()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = Category.defaultCategories
+        )
+
+    val totalExpenses: StateFlow<Double> = expenses
+        .map { list -> list.sumOf { it.amount } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0.0
+        )
+
+    val todayExpenses: StateFlow<Double> = expenses
+        .map { list ->
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+            list.filter { it.date == today }.sumOf { it.amount }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0.0
+        )
 
     fun addExpense(expense: ExpenseItem) {
-        _expenses.add(0, expense)
+        viewModelScope.launch {
+            repository.insertExpense(expense)
+        }
     }
 
-    fun deleteExpense(expense: ExpenseItem)  {
-        _expenses.remove(expense)
-    }
-
-    fun getTotalExpenses(): Double = _expenses.sumOf { it.amount }
-
-    fun getTodayExpenses(): Double {
-        return _expenses.filter { it.date == "2025-07-14" }.sumOf { it.amount }
+    fun deleteExpense(expense: ExpenseItem) {
+        viewModelScope.launch {
+            repository.deleteExpense(expense)
+        }
     }
 
     fun clearAllExpenses() {
-        _expenses.clear()
+        viewModelScope.launch {
+            repository.clearAll()
+        }
+    }
+
+    fun addCategory(category: Category) {
+        viewModelScope.launch {
+            repository.insertCategory(category)
+        }
+    }
+
+    fun deleteCategory(category: Category) {
+        viewModelScope.launch {
+            repository.deleteCategory(category)
+        }
+    }
+}
+
+class ExpenseViewModelFactory(private val repository: ExpenseRepository) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(ExpenseViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return ExpenseViewModel(repository) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
     }
 }

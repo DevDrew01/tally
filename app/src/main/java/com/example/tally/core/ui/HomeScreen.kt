@@ -7,45 +7,39 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tally.core.viewmodel.ExpenseViewModel
+import com.example.tally.data.Category
+import com.example.tally.data.ExpenseItem
 import java.util.Locale
 
 import com.example.tally.ui.theme.*
 
-data class ExpenseItem(
-    val title: String,
-    val category: String,
-    val amount: Double,
-    val date: String,
-    val color: Color
-)
-
-val sampleExpenses = listOf(
-    ExpenseItem("Jollibee Lunch",        "Food",          180.0,  "July 14", Color(0xFFE53935)),
-    ExpenseItem("Jeepney Fare",          "Transport",     36.0,   "July 14", Color(0xFFFB8C00)),
-    ExpenseItem("Electricity Bill",      "Bills",         1420.0, "July 13", Color(0xFF1E88E5)),
-    ExpenseItem("Netflix Subscription",  "Entertainment", 299.0,  "July 12", Color(0xFF8E24AA)),
-    ExpenseItem("Groceries",             "Shopping",      850.0,  "July 12", Color(0xFF00897B)),
-    ExpenseItem("Medicine",              "Health",        340.0,  "July 11", Color(0xFFD81B60)),
-)
-
 @Composable
 fun HomeScreen(
+    viewModel: ExpenseViewModel? = null,
     onAddClick: () -> Unit = {},
-    onEditClick: () -> Unit = {}
+    onEditClick: (ExpenseItem) -> Unit = {}
 ) {
+    val expenses by viewModel?.expenses?.collectAsState() ?: remember { mutableStateOf(emptyList<ExpenseItem>()) }
+    val categories by viewModel?.categories?.collectAsState() ?: remember { mutableStateOf(Category.defaultCategories) }
+    val totalSpent by viewModel?.totalExpenses?.collectAsState() ?: remember { mutableStateOf(0.0) }
+    val todayExpenses by viewModel?.todayExpenses?.collectAsState() ?: remember { mutableStateOf(0.0) }
+
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
@@ -97,16 +91,6 @@ fun HomeScreen(
                                     color = Color.White
                                 )
                             }
-                            Surface(
-                                modifier = Modifier.size(48.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = GreenPrimary.copy(alpha = 0.2f),
-                                border = BorderStroke(1.dp, GreenPrimary.copy(alpha = 0.5f))
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("E", color = GreenMid, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                                }
-                            }
                         }
 
                         Spacer(modifier = Modifier.height(24.dp))
@@ -115,8 +99,8 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            StatCard(label = "TOTAL BALANCE", value = "₱3,125", modifier = Modifier.weight(1.2f), isPrimary = true)
-                            StatCard(label = "TODAY", value = "₱216", modifier = Modifier.weight(1f))
+                            StatCard(label = "TOTAL SPENT", value = "₱${String.format(Locale.getDefault(), "%,.0f", totalSpent)}", modifier = Modifier.weight(1.2f), isPrimary = true)
+                            StatCard(label = "TODAY", value = "₱${String.format(Locale.getDefault(), "%,.0f", todayExpenses)}", modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -138,19 +122,15 @@ fun HomeScreen(
                             letterSpacing = 1.sp
                         )
                     )
-                    Text(
-                        text = "View All",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GreenPrimary
-                    )
                 }
             }
 
-            items(sampleExpenses) { expense ->
-                ExpenseCard(
+            // Limit display to 7 items and make them non-clickable
+            items(expenses.take(7), key = { it.id }) { expense ->
+                val categoryObj = categories.find { it.name == expense.category }
+                RecentExpenseCard(
                     expense = expense,
-                    onEditClick = onEditClick
+                    category = categoryObj
                 )
             }
         }
@@ -174,77 +154,49 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ExpenseCard(
+private fun RecentExpenseCard(
     expense: ExpenseItem,
-    onEditClick: () -> Unit = {},
-    onDeleteClick: () -> Unit = {}
+    category: Category?
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(horizontal = 24.dp, vertical = 6.dp),
         shape = RoundedCornerShape(20.dp),
         color = Color.White,
         border = BorderStroke(1.dp, BorderColor)
     ) {
         Row(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(expense.color.copy(alpha = 0.1f)),
+                    .background((category?.color ?: expense.color).copy(alpha = 0.1f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = getCategoryIconHome(expense.category),
+                    imageVector = category?.icon ?: Icons.Default.Category,
                     contentDescription = null,
-                    tint = expense.color,
-                    modifier = Modifier.size(24.dp)
+                    tint = category?.color ?: expense.color,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 16.dp)
-            ) {
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(expense.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text("${expense.category} • ${expense.date}", fontSize = 11.sp, color = TextSub)
             }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "₱${String.format(Locale.getDefault(), "%,.0f", expense.amount)}",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = TextPrimary
-                )
-                Row(modifier = Modifier.padding(top = 4.dp)) {
-                    IconButton(onClick = onEditClick, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = TextSub, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = onDeleteClick, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
+            Text(
+                text = "₱" + String.format(Locale.getDefault(), "%,.2f", expense.amount),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = TextPrimary
+            )
         }
     }
-}
-
-private fun getCategoryIconHome(category: String): ImageVector = when (category) {
-    "Food"          -> Icons.Default.Restaurant
-    "Transport"     -> Icons.Default.DirectionsBus
-    "Bills"         -> Icons.AutoMirrored.Filled.ReceiptLong
-    "Entertainment" -> Icons.Default.ConfirmationNumber
-    "Shopping"      -> Icons.Default.LocalMall
-    "Health"        -> Icons.Default.MedicalServices
-    else            -> Icons.Default.Category
 }
 
 @Preview(showBackground = true, showSystemUi = true)

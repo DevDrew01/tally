@@ -11,36 +11,102 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tally.core.viewmodel.ExpenseViewModel
+import com.example.tally.data.Category
+import com.example.tally.data.ExpenseItem
 
 import com.example.tally.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddExpense(
+    viewModel: ExpenseViewModel? = null,
     isEditing: Boolean = false,
+    existingExpense: ExpenseItem? = null,
     onBackClick: () -> Unit = {},
     onSaveClick: () -> Unit = {}
 ) {
-    var title    by remember { mutableStateOf(if (isEditing) "Jollibee Lunch" else "") }
-    var amount   by remember { mutableStateOf(if (isEditing) "180.00" else "") }
-    var note     by remember { mutableStateOf("") }
-    var date     by remember { mutableStateOf("July 14, 2025") }
-    var selected by remember { mutableStateOf("Food") }
+    val categories by viewModel?.categories?.collectAsState() ?: remember { mutableStateOf(Category.defaultCategories) }
+    
+    var title    by remember { mutableStateOf(existingExpense?.title ?: "") }
+    var amount   by remember { mutableStateOf(existingExpense?.amount?.let { if(it == 0.0) "" else it.toString() } ?: "") }
+    var note     by remember { mutableStateOf(existingExpense?.note ?: "") }
+    var date     by remember { mutableStateOf(existingExpense?.date ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
+    var selected by remember { mutableStateOf(existingExpense?.category ?: "Food") }
 
-    val categories = listOf("Food", "Transport", "Bills", "Entertainment", "Shopping", "Health", "Others")
+    var isViewOnly by remember { mutableStateOf(isEditing) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+
+    if (showDatePicker && !isViewOnly) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(millis))
+                    }
+                    showDatePicker = false
+                }) {
+                    Text("OK", color = GreenPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel", color = TextSub)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete Record", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete this record? This action cannot be undone.", color = TextSub) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        existingExpense?.let { viewModel?.deleteExpense(it) }
+                        showDeleteConfirmation = false
+                        onBackClick()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF87171)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Cancel", color = TextSub)
+                }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -57,31 +123,65 @@ fun AddExpense(
                 )
                 .padding(horizontal = 24.dp, vertical = 32.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    onClick = onBackClick,
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.1f),
-                    modifier = Modifier.size(42.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = onBackClick,
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White.copy(alpha = 0.1f),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text("TALLY", fontSize = 10.sp, fontWeight = FontWeight.Black, color = GreenMid, letterSpacing = 1.5.sp)
+                        Text(
+                            text = if (isViewOnly) "Expense Detail" else if (isEditing) "Update Record" else "New Expense",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text("TALLY", fontSize = 10.sp, fontWeight = FontWeight.Black, color = GreenMid, letterSpacing = 1.5.sp)
-                    Text(
-                        text = if (isEditing) "Update Record" else "New Expense",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+
+                if (isEditing) {
+                    Row {
+                        IconButton(
+                            onClick = { isViewOnly = !isViewOnly },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isViewOnly) Icons.Outlined.Edit else Icons.Default.Close,
+                                contentDescription = "Edit",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = { showDeleteConfirmation = true },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = "Delete",
+                                tint = Color(0xFFF87171),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -97,15 +197,21 @@ fun AddExpense(
                     FormLabelItem("AMOUNT TO TALLY")
                     TextField(
                         value = amount,
-                        onValueChange = { amount = it },
+                        onValueChange = { if (!isViewOnly) amount = it },
+                        readOnly = isViewOnly,
                         prefix = { Text("₱", color = GreenPrimary, fontWeight = FontWeight.Bold, fontSize = 24.sp) },
                         placeholder = { Text("0.00", color = TextSub.copy(alpha = 0.3f), fontSize = 24.sp) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = GreenPrimary,
-                            unfocusedIndicatorColor = Color.Transparent
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = if (isViewOnly) Color.Transparent else GreenPrimary,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            disabledTextColor = TextPrimary,
+                            disabledIndicatorColor = Color.Transparent
                         ),
                         textStyle = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Black,
@@ -113,7 +219,8 @@ fun AddExpense(
                             fontSize = 32.sp
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = !isViewOnly
                     )
                 }
             }
@@ -123,24 +230,37 @@ fun AddExpense(
             FormLabelItem("EXPENSE TITLE")
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { if (!isViewOnly) title = it },
+                readOnly = isViewOnly,
                 placeholder = { Text("e.g. Weekly Groceries", color = TextSub) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
+                textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GreenPrimary,
                     unfocusedBorderColor = BorderColor,
                     unfocusedContainerColor = Color.White,
-                    focusedContainerColor = Color.White
-                )
+                    focusedContainerColor = Color.White,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    disabledTextColor = TextPrimary,
+                    disabledBorderColor = BorderColor,
+                    disabledContainerColor = Color.White
+                ),
+                enabled = !isViewOnly
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
             FormLabelItem("CATEGORY")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(categories) { cat ->
-                    CategoryChipItem(label = cat, isSelected = selected == cat, onClick = { selected = cat })
+            if (isViewOnly) {
+                val cat = categories.find { it.name == selected }
+                cat?.let { CategoryChipItem(category = it, isSelected = true, onClick = {}) }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(categories) { cat ->
+                        CategoryChipItem(category = cat, isSelected = selected == cat.name, onClick = { selected = cat.name })
+                    }
                 }
             }
 
@@ -148,10 +268,11 @@ fun AddExpense(
 
             FormLabelItem("DATE")
             Surface(
-                onClick = { /* Picker */ },
+                onClick = { if (!isViewOnly) showDatePicker = true },
                 shape = RoundedCornerShape(16.dp),
                 color = Color.White,
-                border = BorderStroke(1.dp, BorderColor)
+                border = BorderStroke(1.dp, BorderColor),
+                enabled = !isViewOnly
             ) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.CalendarMonth, null, tint = GreenPrimary, modifier = Modifier.size(18.dp))
@@ -165,44 +286,67 @@ fun AddExpense(
             FormLabelItem("NOTES (OPTIONAL)")
             OutlinedTextField(
                 value = note,
-                onValueChange = { note = it },
+                onValueChange = { if (!isViewOnly) note = it },
+                readOnly = isViewOnly,
                 placeholder = { Text("Add more details...", color = TextSub) },
                 modifier = Modifier.fillMaxWidth().height(100.dp),
                 shape = RoundedCornerShape(16.dp),
+                textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GreenPrimary,
                     unfocusedBorderColor = BorderColor,
                     unfocusedContainerColor = Color.White,
-                    focusedContainerColor = Color.White
-                )
+                    focusedContainerColor = Color.White,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    disabledTextColor = TextPrimary,
+                    disabledBorderColor = BorderColor,
+                    disabledContainerColor = Color.White
+                ),
+                enabled = !isViewOnly
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            if (!isViewOnly) {
+                Spacer(modifier = Modifier.height(32.dp))
 
-            Button(
-                onClick = onSaveClick,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary)
-            ) {
-                Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("CONFIRM ENTRY", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Button(
+                    onClick = {
+                        val amountValue = amount.toDoubleOrNull() ?: 0.0
+                        val selectedCategoryObj = categories.find { it.name == selected }
+                        val categoryColor = selectedCategoryObj?.color ?: CatOther
+
+                        val expense = ExpenseItem(
+                            id = existingExpense?.id ?: 0,
+                            title = title,
+                            category = selected,
+                            amount = amountValue,
+                            date = date,
+                            note = note,
+                            colorValue = categoryColor.value.toLong()
+                        )
+                        viewModel?.addExpense(expense)
+                        onSaveClick()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary)
+                ) {
+                    Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (isEditing) "UPDATE RECORD" else "CONFIRM ENTRY",
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CategoryChipItem(label: String, isSelected: Boolean, onClick: () -> Unit) {
-    val chipColor = when(label) {
-        "Food" -> CatFood
-        "Transport" -> CatTransport
-        "Bills" -> CatBills
-        "Health" -> CatHealth
-        "Shopping" -> CatShopping
-        else -> CatOther
-    }
+private fun CategoryChipItem(category: Category, isSelected: Boolean, onClick: () -> Unit) {
+    val chipColor = category.color
 
     Surface(
         onClick = onClick,
@@ -216,25 +360,15 @@ private fun CategoryChipItem(label: String, isSelected: Boolean, onClick: () -> 
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = getCategoryIconItem(label),
+                imageVector = category.icon,
                 contentDescription = null,
                 tint = if (isSelected) Color.White else chipColor,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else TextPrimary)
+            Text(category.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else TextPrimary)
         }
     }
-}
-
-private fun getCategoryIconItem(category: String): ImageVector = when (category) {
-    "Food" -> Icons.Default.Restaurant
-    "Transport" -> Icons.Default.DirectionsBus
-    "Bills" -> Icons.AutoMirrored.Filled.ReceiptLong
-    "Entertainment" -> Icons.Default.ConfirmationNumber
-    "Shopping" -> Icons.Default.LocalMall
-    "Health" -> Icons.Default.MedicalServices
-    else -> Icons.Default.Category
 }
 
 @Composable

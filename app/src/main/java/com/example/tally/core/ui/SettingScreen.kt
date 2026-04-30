@@ -11,17 +11,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tally.core.viewmodel.ExpenseViewModel
 
 import com.example.tally.ui.theme.*
 
 @Composable
-fun SettingScreen() {
+fun SettingScreen(viewModel: ExpenseViewModel? = null) {
     var showClearDialog by remember { mutableStateOf(false) }
-    var cleared         by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    
+    // Local state for profile as there's no User entity in DB yet
+    var userName by remember { mutableStateOf("Test User") }
+    var userEmail by remember { mutableStateOf("test.user123@emaildomain.com") }
 
     if (showClearDialog) {
         AlertDialog(
@@ -36,7 +42,7 @@ fun SettingScreen() {
             confirmButton = {
                 Button(
                     onClick = {
-                        cleared = true
+                        viewModel?.clearAllExpenses()
                         showClearDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935))
@@ -50,6 +56,65 @@ fun SettingScreen() {
                 }
             },
             shape = RoundedCornerShape(18.dp)
+        )
+    }
+
+    if (showEditProfileDialog) {
+        var tempName by remember { mutableStateOf(userName) }
+        var tempEmail by remember { mutableStateOf(userEmail) }
+
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            title = { Text("Edit Profile", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Column(modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(
+                        value = tempName,
+                        onValueChange = { tempName = it },
+                        label = { Text("Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = TextStyle(fontSize = 14.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GreenPrimary,
+                            unfocusedBorderColor = BorderColor
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = tempEmail,
+                        onValueChange = { tempEmail = it },
+                        label = { Text("Email") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = TextStyle(fontSize = 14.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GreenPrimary,
+                            unfocusedBorderColor = BorderColor
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        userName = tempName
+                        userEmail = tempEmail
+                        showEditProfileDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GreenPrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Save Changes")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditProfileDialog = false }) {
+                    Text("Cancel", color = TextSub)
+                }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp)
         )
     }
 
@@ -95,7 +160,9 @@ fun SettingScreen() {
                 border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -105,18 +172,23 @@ fun SettingScreen() {
                             .background(GreenPrimary),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("E", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text(
+                            text = if (userName.isNotEmpty()) userName.take(1).uppercase() else "T",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(14.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Shaine Valencia", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("shainevalencia14@gmail.com", fontSize = 11.sp, color = TextSub)
+                        Text(userName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text(userEmail, fontSize = 11.sp, color = TextSub)
                     }
 
                     OutlinedButton(
-                        onClick = { },
+                        onClick = { showEditProfileDialog = true },
                         shape = RoundedCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(1.5.dp, BorderColor)
                     ) {
@@ -139,7 +211,7 @@ fun SettingScreen() {
                     HorizontalDivider(color = BorderColor, thickness = 1.dp)
                     SettingsRowItem(label = "Version",       value = "v1.0.0")
                     HorizontalDivider(color = BorderColor, thickness = 1.dp)
-                    SettingsRowItem(label = "Developer",     value = "Shaine Valencia")
+                    SettingsRowItem(label = "Developer",     value = "STR team")
                 }
             }
 
@@ -150,12 +222,14 @@ fun SettingScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (cleared) BorderColor else Color(0xFFFFCDD2))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFCDD2))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Button(
                         onClick = { showClearDialog = true },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935))
                     ) {
@@ -175,7 +249,9 @@ private fun SectionLabelItem(text: String) {
 @Composable
 private fun SettingsRowItem(label: String, value: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
